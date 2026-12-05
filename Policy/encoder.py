@@ -1,0 +1,27 @@
+import torch
+from torch import nn
+from torch.nn import functional
+from torchvision.models import resnet18
+from .config import cond_dim, feature_dim, image_size, num_cameras, obs_horizon
+
+
+class ObservationEncoder(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.backbone = resnet18(weights=None)
+        self.backbone.fc = nn.Linear(512, feature_dim)
+        self.fusion = nn.Sequential(
+            nn.Linear(obs_horizon * (num_cameras * feature_dim + 36), 512),
+            nn.ReLU(),
+            nn.Linear(512, cond_dim)
+        )
+
+    def forward(self, obs):
+        rgb = obs["rgb"]
+        state = obs["state"]
+        batch, frames, cameras, channels, height, width = rgb.shape
+        x = rgb.reshape(batch * frames * cameras, channels, height, width).float() / 255.0
+        x = functional.interpolate(x, size=(image_size, image_size), mode="bilinear", align_corners=False)
+        features = self.backbone(x).reshape(batch, frames, cameras * feature_dim)
+        features = torch.cat([features, state], dim=-1)
+        return self.fusion(features.flatten(start_dim=1))

@@ -1,0 +1,15 @@
+obs_horizon = 3
+pred_horizon = 8
+action_horizon = 6
+action_dim = 16
+num_cameras = 3
+image_size = 96
+feature_dim = 128
+cond_dim = 256
+time_dim = 128
+diffusion_steps = 100
+batch_size = 32
+lr = 1e-4
+epochs = 100
+val_ratio = 0.1
+seed = 42

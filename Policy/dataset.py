@@ -1,0 +1,44 @@
+import h5py
+import numpy as np
+import torch
+from torch.utils.data import Dataset
+from .config import obs_horizon, pred_horizon
+
+class RobotDataset(Dataset):
+    def __init__(self, episodes):
+        self.samples = []
+        self.actions = []
+        self.states = []
+        self.episodes = episodes
+
+        for ep, (path, name) in enumerate(episodes):
+            with h5py.File(path, "r") as f:
+                traj = f[name]
+                actions = np.concatenate([traj[f"actions/{agent}"][:] for agent in ["panda-0", "panda-1"]], axis=-1).astype(np.float32)
+                states = np.concatenate([traj[f"obs/agent/{agent}/{key}"][:] for agent in ["panda-0", "panda-1"] for key in ["qpos", "qvel"]], axis=-1).astype(np.float32)
+            self.actions.append(actions)
+            self.states.append(states[:len(actions)])
+            for t in range(len(actions)):
+                self.samples.append((ep, t))
+
+    def __len__(self):
+        return len(self.samples)
+
+    def __getitem__(self, idx):
+        ep, t = self.samples[idx]
+        path, name = self.episodes[ep]
+        actions = self.actions[ep]
+        states = self.states[ep]
+        length = len(actions)
+        obs_idx = np.clip(np.arange(t - obs_horizon + 1, t + 1), 0, length - 1)
+        act_idx = np.clip(np.arange(t - obs_horizon + 1, t - obs_horizon + 1 + pred_horizon), 0, length - 1)
+        with h5py.File(path, "r") as f:
+            traj = f[name]
+            images = np.stack([np.stack([traj[f"obs/sensor_data/{cam}/rgb"][int(i)] for cam in ["head_camera_agent0", "head_camera_agent1", "head_camera_global"]]) for i in obs_idx])
+        images = torch.from_numpy(images).permute(0, 1, 4, 2, 3)
+        return {"rgb": images, "state": torch.from_numpy(states[obs_idx]), "action": torch.from_numpy(actions[act_idx])}
+
+    def get_statistics(self):
+        actions = torch.from_numpy(np.concatenate(self.actions, axis=0))
+        states = torch.from_numpy(np.concatenate(self.states, axis=0))
+        return actions, states
