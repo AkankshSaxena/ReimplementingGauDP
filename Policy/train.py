@@ -23,6 +23,8 @@ if __name__ == "__main__":
     parser.add_argument("--max_batches", type=int, default=0)
     parser.add_argument("--max_episodes", type=int, default=0)
     parser.add_argument("--checkpoint", default="policy.pt")
+    parser.add_argument("--enable_ply", action="store_true")
+    parser.add_argument("--num_points", default=2048)
     args = parser.parse_args()
 
     torch.manual_seed(seed)
@@ -41,9 +43,9 @@ if __name__ == "__main__":
     if args.max_episodes:
         train_eps = train_eps[:args.max_episodes]
         val_eps = val_eps[:max(1, args.max_episodes // 10)]
-
-    train_dataset = RobotDataset(train_eps)
-    val_dataset = RobotDataset(val_eps)
+    print(type(args.enable_ply))
+    train_dataset = RobotDataset(train_eps,enable_ply=args.enable_ply)
+    val_dataset = RobotDataset(val_eps, enable_ply=args.enable_ply)
     train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, num_workers=args.workers)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, num_workers=args.workers)
 
@@ -73,6 +75,8 @@ if __name__ == "__main__":
             batch["rgb"] = batch["rgb"].to(device)
             batch["state"] = batch["state"].to(device)
             batch["action"] = batch["action"].to(device)
+            if "ply" in batch:
+                batch["ply"] = batch["ply"].to(device)
             optimizer.zero_grad()
             loss = model.compute_loss(batch)
             loss.backward()
@@ -93,6 +97,8 @@ if __name__ == "__main__":
                 batch["rgb"] = batch["rgb"].to(device)
                 batch["state"] = batch["state"].to(device)
                 batch["action"] = batch["action"].to(device)
+                if "ply" in batch:
+                    batch["ply"] = batch["ply"].to(device)
                 loss = model.compute_loss(batch)
                 val_losses.append(loss.item())
 

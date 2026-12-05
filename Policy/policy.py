@@ -31,7 +31,10 @@ class DiffusionPolicy(nn.Module):
         self.state_normalizer = Normalizer(36)
 
     def encode(self, obs):
-        return self.encoder({"rgb": obs["rgb"], "state": self.state_normalizer.normalize(obs["state"])})
+        encoded = self.encoder({"rgb": obs["rgb"], "state": self.state_normalizer.normalize(obs["state"])})
+        if "ply" in obs and obs["ply"] is not None:
+            encoded["ply"] = obs["ply"]
+        return encoded
 
     def compute_loss(self, batch):
         action = self.action_normalizer.normalize(batch["action"])
