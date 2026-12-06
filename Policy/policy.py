@@ -31,7 +31,9 @@ class DiffusionPolicy(nn.Module):
         self.state_normalizer = Normalizer(36)
 
     def encode(self, obs):
-        return self.encoder({"rgb": obs["rgb"], "state": self.state_normalizer.normalize(obs["state"])})
+        obs = dict(obs)
+        obs["state"] = self.state_normalizer.normalize(obs["state"])
+        return self.encoder(obs)
 
     def compute_loss(self, batch):
         action = self.action_normalizer.normalize(batch["action"])
@@ -49,23 +51,13 @@ class DiffusionPolicy(nn.Module):
         device = features.device
         x = torch.randn(batch, pred_horizon, action_dim, device=device)
 
-        if method == "ddpm":
-            timesteps = range(diffusion_steps - 1, -1, -1)
-        else:
-            timesteps = torch.linspace(diffusion_steps - 1, 0, steps).long().tolist()
+        scheduler = DiffusionScheduler(method)
+        scheduler.set_timesteps(diffusion_steps if method == "ddpm" else steps,device=device)
 
-        for k, s in zip(timesteps, [*timesteps[1:], -1]):
-            timestep = torch.full((batch,), k, device=device, dtype=torch.long)
+        for k in scheduler.timesteps:
+            timestep = torch.full((batch,), int(k), device=device, dtype=torch.long)
             noise_pred = self.denoiser(x, timestep, features)
-            alpha_bar = self.scheduler.alpha_bar[k]
-            if method == "ddpm":
-                x = (x - self.scheduler.beta[k] / (1 - alpha_bar).sqrt() * noise_pred) / self.scheduler.alpha[k].sqrt()
-                if k > 0:
-                    x = x + self.scheduler.posterior_var[k].sqrt() * torch.randn_like(x)
-            else:
-                next_alpha_bar = self.scheduler.alpha_bar[s] if s >= 0 else torch.ones_like(alpha_bar)
-                x0 = (x - (1 - alpha_bar).sqrt() * noise_pred) / alpha_bar.sqrt()
-                x = next_alpha_bar.sqrt() * x0 + (1 - next_alpha_bar).sqrt() * noise_pred
+            x = scheduler.step(noise_pred, k, x).prev_sample
 
         minimum = self.action_normalizer.minimum
         maximum = self.action_normalizer.maximum
