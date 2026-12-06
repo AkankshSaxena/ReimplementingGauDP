@@ -52,7 +52,7 @@ if __name__ == "__main__":
     model.action_normalizer.fit(actions)
     model.state_normalizer.fit(states)
     model = model.to(device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-6)
     batches = min(len(train_loader), args.max_batches) if args.max_batches else len(train_loader)
     total_steps = args.epochs * batches
     warmup = min(500, max(1, total_steps // 10))
@@ -73,6 +73,7 @@ if __name__ == "__main__":
             batch["rgb"] = batch["rgb"].to(device)
             batch["state"] = batch["state"].to(device)
             batch["action"] = batch["action"].to(device)
+            # batch["pointcloud"] = batch["pointcloud"].to(device)  #DP3
             optimizer.zero_grad()
             loss = model.compute_loss(batch)
             loss.backward()
@@ -93,6 +94,7 @@ if __name__ == "__main__":
                 batch["rgb"] = batch["rgb"].to(device)
                 batch["state"] = batch["state"].to(device)
                 batch["action"] = batch["action"].to(device)
+                # batch["pointcloud"] = batch["pointcloud"].to(device)  #DP3
                 loss = model.compute_loss(batch)
                 val_losses.append(loss.item())
 
