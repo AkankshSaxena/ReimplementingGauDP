@@ -75,8 +75,7 @@ if __name__ == "__main__":
             batch["rgb"] = batch["rgb"].to(device)
             batch["state"] = batch["state"].to(device)
             batch["action"] = batch["action"].to(device)
-            if "ply" in batch:
-                batch["ply"] = batch["ply"].to(device)
+            batch["pointcloud"] = batch["pointcloud"].to(device)
             optimizer.zero_grad()
             loss = model.compute_loss(batch)
             loss.backward()
@@ -97,8 +96,8 @@ if __name__ == "__main__":
                 batch["rgb"] = batch["rgb"].to(device)
                 batch["state"] = batch["state"].to(device)
                 batch["action"] = batch["action"].to(device)
-                if "ply" in batch:
-                    batch["ply"] = batch["ply"].to(device)
+                
+                batch["pointcloud"] = batch["pointcloud"].to(device)
                 loss = model.compute_loss(batch)
                 val_losses.append(loss.item())
 
