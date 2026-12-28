@@ -2,7 +2,7 @@ obs_horizon = 3
 pred_horizon = 8
 action_horizon = 6
 action_dim = 16
-num_cameras = 3
+num_cameras = 2
 image_size = 96
 feature_dim = 128
 cond_dim = 256
@@ -13,3 +13,7 @@ lr = 1e-4
 epochs = 100
 val_ratio = 0.1
 seed = 42
+
+weight_decay = 1e-6
+LOCAL_CAMERAS = ("head_camera_agent0", "head_camera_agent1")
+GLOBAL_CAMERA = "head_camera_global"

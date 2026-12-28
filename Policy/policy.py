@@ -22,19 +22,18 @@ class Normalizer(nn.Module):
 
 
 class DiffusionPolicy(nn.Module):
-    def __init__(self):
+    def __init__(self, rgb_only=True, cameras=2, image_size=None, point_dim=3):
         super().__init__()
-        self.encoder = ObservationEncoder()
+        self.encoder = ObservationEncoder(rgb_only, cameras, image_size, point_dim)
         self.denoiser = Denoiser()
         self.scheduler = DiffusionScheduler()
         self.action_normalizer = Normalizer(action_dim)
         self.state_normalizer = Normalizer(36)
 
     def encode(self, obs):
-        encoded = self.encoder({"rgb": obs["rgb"], "state": self.state_normalizer.normalize(obs["state"])})
-        if "ply" in obs and obs["ply"] is not None:
-            encoded["ply"] = obs["ply"]
-        return encoded
+        obs = dict(obs)
+        obs["state"] = self.state_normalizer.normalize(obs["state"])
+        return self.encoder(obs)
 
     def compute_loss(self, batch):
         action = self.action_normalizer.normalize(batch["action"])
@@ -46,29 +45,19 @@ class DiffusionPolicy(nn.Module):
         return functional.mse_loss(noise_pred, noise)
 
     @torch.no_grad()
-    def predict_action(self, obs, method="ddpm", steps=20):
+    def predict_action(self, obs, method="ddpm", steps=20, trained_betas=None):
         features = self.encode(obs)
         batch = features.shape[0]
         device = features.device
         x = torch.randn(batch, pred_horizon, action_dim, device=device)
 
-        if method == "ddpm":
-            timesteps = range(diffusion_steps - 1, -1, -1)
-        else:
-            timesteps = torch.linspace(diffusion_steps - 1, 0, steps).long().tolist()
+        scheduler = DiffusionScheduler(method, trained_betas)
+        scheduler.set_timesteps(diffusion_steps if method == "ddpm" else steps,device=device)
 
-        for k, s in zip(timesteps, [*timesteps[1:], -1]):
-            timestep = torch.full((batch,), k, device=device, dtype=torch.long)
+        for k in scheduler.timesteps:
+            timestep = torch.full((batch,), int(k), device=device, dtype=torch.long)
             noise_pred = self.denoiser(x, timestep, features)
-            alpha_bar = self.scheduler.alpha_bar[k]
-            if method == "ddpm":
-                x = (x - self.scheduler.beta[k] / (1 - alpha_bar).sqrt() * noise_pred) / self.scheduler.alpha[k].sqrt()
-                if k > 0:
-                    x = x + self.scheduler.posterior_var[k].sqrt() * torch.randn_like(x)
-            else:
-                next_alpha_bar = self.scheduler.alpha_bar[s] if s >= 0 else torch.ones_like(alpha_bar)
-                x0 = (x - (1 - alpha_bar).sqrt() * noise_pred) / alpha_bar.sqrt()
-                x = next_alpha_bar.sqrt() * x0 + (1 - next_alpha_bar).sqrt() * noise_pred
+            x = scheduler.step(noise_pred, k, x).prev_sample
 
         minimum = self.action_normalizer.minimum
         maximum = self.action_normalizer.maximum
