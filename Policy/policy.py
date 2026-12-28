@@ -22,9 +22,9 @@ class Normalizer(nn.Module):
 
 
 class DiffusionPolicy(nn.Module):
-    def __init__(self):
+    def __init__(self, rgb_only=True, cameras=2, image_size=None, point_dim=3):
         super().__init__()
-        self.encoder = ObservationEncoder()
+        self.encoder = ObservationEncoder(rgb_only, cameras, image_size, point_dim)
         self.denoiser = Denoiser()
         self.scheduler = DiffusionScheduler()
         self.action_normalizer = Normalizer(action_dim)
@@ -45,13 +45,13 @@ class DiffusionPolicy(nn.Module):
         return functional.mse_loss(noise_pred, noise)
 
     @torch.no_grad()
-    def predict_action(self, obs, method="ddpm", steps=20):
+    def predict_action(self, obs, method="ddpm", steps=20, trained_betas=None):
         features = self.encode(obs)
         batch = features.shape[0]
         device = features.device
         x = torch.randn(batch, pred_horizon, action_dim, device=device)
 
-        scheduler = DiffusionScheduler(method)
+        scheduler = DiffusionScheduler(method, trained_betas)
         scheduler.set_timesteps(diffusion_steps if method == "ddpm" else steps,device=device)
 
         for k in scheduler.timesteps:
